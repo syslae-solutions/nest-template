@@ -167,12 +167,14 @@ Controllers pertencem à camada HTTP.
 Regras:
 
 - devem ser finos;
+- cada arquivo deve conter apenas um controller;
+- cada controller deve declarar apenas uma rota HTTP e um único handler;
 - não devem conter regra de negócio;
 - não devem acessar Prisma diretamente;
 - devem receber e validar entrada;
 - devem extrair contexto HTTP/autenticação;
 - devem delegar o caso de uso para um service;
-- prefira um controller por caso de uso, seguindo o padrão atual de `users`.
+- crie um controller separado para cada caso de uso/rota HTTP, seguindo o padrão atual de `users`.
 
 Exemplo conceitual:
 
@@ -212,7 +214,12 @@ export class CreateResourceService {
 
 Regras:
 
-- use `execute` como método principal do caso de uso quando seguir o padrão atual;
+- cada arquivo deve conter apenas um service;
+- cada service representa somente um caso de uso;
+- `execute` deve ser o único método público do service;
+- não agrupe vários casos de uso em métodos diferentes do mesmo service;
+- extraia helpers e regras puras compartilhadas para arquivos próprios em
+  `utils/`, sem transformá-los em métodos adicionais do service;
 - faça validações de negócio no service;
 - lance as exceções de domínio disponíveis em `src/common/domain`;
 - não acesse diretamente `PrismaService` em services;
@@ -533,7 +540,7 @@ Para um novo domínio multi-tenant, normalmente:
 6. crie o contrato em `repositories/`;
 7. crie a implementação Prisma do repository;
 8. crie um service por caso de uso;
-9. crie controllers finos em `http/`;
+9. crie um controller por rota HTTP em `http/`;
 10. registre controllers, services e bindings no módulo;
 11. importe o módulo em `AppModule`;
 12. garanta que `tenantId` seja propagado corretamente;
@@ -591,7 +598,9 @@ Verifique:
 
 - [ ] A mudança segue a arquitetura existente.
 - [ ] Controllers continuam finos.
+- [ ] Cada controller possui apenas uma rota HTTP.
 - [ ] Regra de negócio está nos services.
+- [ ] Cada service está em seu próprio arquivo e expõe somente `execute`.
 - [ ] Persistência está isolada nos repositories.
 - [ ] Services dependem de contratos, quando aplicável.
 - [ ] O isolamento por `tenantId` foi preservado.

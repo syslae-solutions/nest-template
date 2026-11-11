@@ -54,6 +54,32 @@ Cada domínio fica isolado no seu próprio módulo, com responsabilidades separa
 
 Esse padrão ajuda a manter a aplicação previsível quando novos módulos forem adicionados.
 
+### Padrão obrigatório de services e rotas
+
+- cada arquivo deve conter apenas um service;
+- cada service representa um único caso de uso e expõe somente o método
+  público `execute`;
+- helpers e regras puras compartilhadas devem ficar em arquivos próprios,
+  normalmente em `utils/`;
+- cada arquivo de controller deve conter apenas um controller;
+- cada controller deve declarar uma única rota HTTP e um único handler;
+- rotas diferentes, mesmo do mesmo domínio, devem possuir controllers
+  separados.
+
+Exemplo:
+
+```text
+src/modules/resources/
+  http/
+    create.resource.controller.ts
+    find.resource.by.id.controller.ts
+  services/
+    create.resource.service.ts
+    find.resource.by.id.service.ts
+```
+
+Cada controller delega sua rota ao `execute` do service correspondente.
+
 ## Estrutura de pastas
 
 ```text
@@ -266,8 +292,8 @@ Ao adicionar um novo domínio, a ideia é repetir o mesmo padrão:
 1. criar o módulo
 2. definir DTOs
 3. definir contratos de repositório
-4. implementar services com regra de negócio
-5. implementar controllers
+4. implementar um service por caso de uso, expondo apenas `execute`
+5. implementar um controller separado para cada rota HTTP
 6. propagar `tenantId` para a persistência quando o domínio for multi-tenant
 
 Isso mantém consistência entre os módulos e evita que a arquitetura se degrade conforme o projeto cresce.
