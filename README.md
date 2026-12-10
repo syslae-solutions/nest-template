@@ -1,6 +1,6 @@
 # Nest Template
 
-Template de API com NestJS, Prisma e autenticação JWT, organizado para servir como base de projetos multi-tenant em `single database`.
+Template de API com NestJS, Prisma e autenticação JWT, organizado para servir como base de projetos multi-tenant em um único banco PostgreSQL, com um schema por tenant.
 
 ## Visão geral
 
@@ -107,8 +107,15 @@ src/
 
 prisma/
   generated/
-  migrations/
-  schema.prisma
+    public/
+    tenant/
+  public/
+    migrations/
+    schema.prisma
+  tenant/
+    migrations/
+    schema.prisma
+    schema.snapshot.prisma
   seeds/
 
 Dockerfile
@@ -176,26 +183,13 @@ Esse fluxo foi escolhido para:
 
 ## Multi-tenancy
 
-O projeto usa a estratégia `single database`.
+O schema `public` registra os tenants e mantém `UserLocator`, com apenas e-mail, ID do tenant e ID do usuário. O e-mail continua globalmente único. No login, a API resolve o localizador e valida a senha com o registro `User` no schema do tenant, onde ficam o perfil, o hash da senha, o papel e a foto (`avatarUrl`).
 
-### Como está modelado
+As operações de usuários usam o schema correspondente ao `tenantId` do JWT. Criação, troca de e-mail e exclusão atualizam o usuário e o localizador na mesma transação PostgreSQL.
 
-- existe uma tabela `Tenant`
-- existe uma tabela `User` com chave estrangeira `tenantId`
-- o email do usuário é globalmente único
+Cada tenant tem um schema PostgreSQL exclusivo. O nome é derivado do slug com um hash estável. Trate o slug como imutável. O cadastro provisiona o schema antes de registrar o tenant e o seed faz o mesmo para o tenant padrão. O usuário de banco da API precisa de permissão para criar schemas e executar as migrations locais.
 
-Exemplos:
-
-- `email String @unique`
-- `@@unique([tenantId, id])` preserva operações explicitamente escopadas
-
-### Como isso aparece na aplicação
-
-- o login usa apenas `email` e `password`; o tenant é obtido pelo usuário
-- o token carrega `tenantId`
-- os services de `users` usam `tenantId` para isolar as operações
-
-Esse desenho serve como referência para qualquer novo módulo que precise respeitar escopo por tenant.
+Em módulos com dados locais, defina os modelos em `prisma/tenant/schema.prisma` e obtenha o client no repositório com `TenantPrismaService.forTenant(tenantId)`. Passe o `tenantId` do JWT ao repositório. O serviço resolve o schema pelo cadastro em `public` e exige um tenant ativo.
 
 ## Camada comum
 
@@ -212,14 +206,13 @@ Isso evita duplicação entre módulos e mantém o comportamento HTTP padronizad
 
 ## Persistência com Prisma
 
-O schema principal está em [prisma/schema.prisma](/Users/monnueryjunior/Projects/backend/nest-template/prisma/schema.prisma:1).
-
-O projeto usa Prisma com adapter PostgreSQL:
-
-- `PrismaService` dentro da aplicação Nest
-- `src/lib/prisma.ts` para uso fora do container Nest, como o seed
-
-O client gerado fica em `prisma/generated`, o que deixa explícita a separação entre código manual e código gerado.
+- `prisma/public/schema.prisma` define o cadastro de tenants, o localizador de login e o registro de dispositivos de push. O `PrismaService` e os scripts em `src/lib/prisma.ts` usam o client público.
+- `prisma/tenant/schema.prisma` define os modelos presentes em cada schema de tenant. A migration inicial de tenant cria `User` com `avatarUrl` e `Notification`. O executor mantém o histórico de migrations locais em `TenantMigration`.
+- `pnpm prisma:generate` gera os dois clients em `prisma/generated`.
+- O template mantém uma única migration `init` por schema. Incorpore mudanças ao SQL inicial correspondente e sincronize `prisma/tenant/schema.snapshot.prisma` quando o schema de tenant mudar.
+- Projetos derivados podem criar migrations incrementais com `pnpm prisma:migrate --name <nome>` para `public` e `pnpm prisma:tenant:migration:create <nome>` para tenants.
+- `pnpm db:migrate` aplica as migrations públicas, gera os clients e aplica as migrations privadas para todos os tenants cadastrados, inclusive os existentes e inativos. O comando deve ser executado a partir da raiz do projeto.
+- `pnpm prisma:reset` apaga os schemas dos tenants cadastrados e recria o schema público e os dados de exemplo. É um comando destrutivo para desenvolvimento.
 
 ## Seed
 
@@ -260,13 +253,14 @@ Variáveis principais:
 
 ### Local
 
+As migrations iniciais pressupõem um banco vazio. Bancos que receberam as migrations anteriores têm um histórico diferente e precisam ser recriados para usar esta versão do template.
+
 ```bash
 pnpm install
 cp .env.example .env
-pnpm prisma:generate
-pnpm prisma:migrate --name init
+pnpm db:migrate
 pnpm prisma:seed
-pnpm start:dev
+pnpm dev
 ```
 
 ### Docker
@@ -284,6 +278,23 @@ docker compose up --build
 - `GET /api/users/:id`
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
+
+## Notificações
+
+O histórico fica no schema do tenant e cada consulta é limitada ao usuário do JWT. Os tokens Expo ficam em `public.PushDevice`, vinculados ao localizador da conta. Um token pertence a uma única conta por vez, inclusive quando o aparelho muda de tenant.
+
+| Método e rota | Uso |
+| --- | --- |
+| `GET /api/mobile/notifications` | Histórico paginado com `page`, `perPage` e `since` (data inicial inclusiva em ISO 8601) |
+| `GET /api/mobile/notifications/unread-count` | Retorna `data.count` para todas as notificações não lidas da conta |
+| `PATCH /api/mobile/notifications/read-all` | Marca todas as notificações não lidas da conta, incluindo as de períodos fora do filtro. Retorna a quantidade alterada em `data.count` |
+| `PATCH /api/mobile/notifications/:id/read` | Marca a notificação da conta como lida. É seguro repetir a chamada |
+| `PUT /api/mobile/push-notifications/devices` | Registra ou transfere um token Expo. Corpo JSON `{ "token": "ExpoPushToken[...]" }` |
+| `DELETE /api/mobile/push-notifications/devices` | Remove o token da conta atual. Usa o mesmo corpo JSON |
+
+Importe `NotificationsModule` no módulo que produz o evento e injete `SendPushNotificationService`. Chame `execute({ tenantId, userIds, eventKey, title, body })` com os destinatários autorizados pelo caso de uso e uma chave estável do evento. O histórico também é gravado para usuários sem dispositivo registrado. Repetir o evento preserva um item por destinatário no histórico. Uma nova tentativa de envio pode gerar outro push.
+
+O resultado informa quantos tickets a Expo aceitou ou recusou. O serviço remove tokens com ticket `DeviceNotRegistered`. Confirmação posterior de entrega via receipts fica a cargo do projeto consumidor. Se a segurança de push estiver ativa na Expo, configure `EXPO_ACCESS_TOKEN` no servidor. A tabela pública de dispositivos e o histórico de notificações fazem parte das migrations iniciais.
 
 ## Como expandir o template
 

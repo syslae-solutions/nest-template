@@ -1,7 +1,7 @@
 {
   "name": "nest-template",
   "version": "0.0.1",
-  "description": "Template NestJS com Prisma, JWT e multi-tenancy single database.",
+  "description": "Template NestJS com Prisma, JWT e um schema PostgreSQL por tenant.",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -18,12 +18,15 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "prisma:generate": "prisma generate",
+    "prisma:generate": "prisma generate && prisma generate --schema prisma/tenant/schema.prisma",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
-    "prisma:reset": "prisma migrate reset --force && pnpm prisma generate && pnpm prisma:seed",
-    "prisma:seed": "tsx prisma/seeds/script.ts"
+    "prisma:reset": "pnpm prisma:generate && tsx prisma/tenant/reset.ts && prisma migrate reset --force && pnpm prisma:seed",
+    "prisma:seed": "tsx prisma/seeds/script.ts",
+    "prisma:tenant:migration:create": "tsx prisma/tenant/create.ts",
+    "prisma:tenant:migrate": "tsx prisma/tenant/migrate.ts",
+    "db:migrate": "pnpm prisma:deploy && pnpm prisma:generate && pnpm prisma:tenant:migrate"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -56,6 +59,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.7",
     "@types/passport-jwt": "^4.0.1",
+    "@types/pg": "8.20.0",
     "@types/supertest": "^7.0.0",
     "dotenv": "^17.2.4",
     "eslint": "^9.18.0",

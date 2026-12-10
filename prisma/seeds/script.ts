@@ -1,7 +1,21 @@
-import { prisma } from '@/lib/prisma';
-import { UserRole } from '../generated/client';
+import { PaginationService } from '@/common/pagination/pagination.service';
+import type { Env } from '@/infrastructure/env/env';
+import { EnvService } from '@/infrastructure/env/env.service';
+import { migrateTenantSchema } from '@/infrastructure/tenancy/tenant.migration.runner';
+import { TenantPrismaService } from '@/infrastructure/tenancy/tenant.prisma.service';
+import { connectionString, prisma } from '@/lib/prisma';
+import { CreateUser, UserRole } from '@/modules/users/entities/user.entity';
+import { UserRepository } from '@/modules/users/repositories/user.repository';
+import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcryptjs';
-import 'dotenv/config';
+
+const tenantPrisma = new TenantPrismaService(
+  prisma,
+  new EnvService(
+    new ConfigService<Env, true>({ DATABASE_URL: connectionString }),
+  ),
+);
+const users = new UserRepository(prisma, tenantPrisma, new PaginationService());
 
 const userNames = [
   'Ana Beatriz Silva',
@@ -56,7 +70,24 @@ const userNames = [
   'Larissa Moreira Cruz',
 ] as const;
 
+async function seedUser({ tenantId, email, ...data }: CreateUser) {
+  const existing = await users.findByEmail(email);
+
+  if (existing) {
+    if (existing.tenantId !== tenantId) {
+      throw new Error(`O e-mail ${email} pertence a outro tenant.`);
+    }
+
+    await users.update(tenantId, existing.id, data);
+    return;
+  }
+
+  await users.create({ ...data, tenantId, email });
+}
+
 async function main() {
+  await migrateTenantSchema(connectionString, 'default');
+
   const tenant = await prisma.tenant.upsert({
     where: { slug: 'default' },
     update: {
@@ -72,62 +103,28 @@ async function main() {
 
   const passwordHash = await hash('password', 8);
 
-  const existingUser = await prisma.user.findUnique({
-    where: { email: 'admin@syslae.com' },
+  await seedUser({
+    tenantId: tenant.id,
+    name: 'Template Admin',
+    email: 'admin@syslae.com',
+    phone: '85999999999',
+    password: passwordHash,
+    role: UserRole.admin,
   });
 
-  if (existingUser) {
-    await prisma.user.update({
-      where: {
-        email: 'admin@syslae.com',
-      },
-      data: {
-        tenantId: tenant.id,
-        name: 'Template Admin',
-        phone: '85999999999',
-        password: passwordHash,
-        role: UserRole.admin,
-      },
-    });
-  } else {
-    await prisma.user.create({
-      data: {
-        tenantId: tenant.id,
-        name: 'Template Admin',
-        email: 'admin@syslae.com',
-        phone: '85999999999',
-        password: passwordHash,
-        role: UserRole.admin,
-      },
+  for (const [index, name] of userNames.entries()) {
+    const userNumber = String(index + 1).padStart(2, '0');
+    const phoneNumber = String(index + 1).padStart(8, '0');
+
+    await seedUser({
+      tenantId: tenant.id,
+      name,
+      email: `usuario${userNumber}@syslae.com`,
+      phone: `859${phoneNumber}`,
+      password: passwordHash,
+      role: UserRole.member,
     });
   }
-
-  await prisma.$transaction(
-    userNames.map((name, index) => {
-      const userNumber = String(index + 1).padStart(2, '0');
-      const phoneNumber = String(index + 1).padStart(8, '0');
-      const email = `usuario${userNumber}@syslae.com`;
-
-      return prisma.user.upsert({
-        where: { email },
-        update: {
-          tenantId: tenant.id,
-          name,
-          phone: `859${phoneNumber}`,
-          password: passwordHash,
-          role: UserRole.member,
-        },
-        create: {
-          tenantId: tenant.id,
-          name,
-          email,
-          phone: `859${phoneNumber}`,
-          password: passwordHash,
-          role: UserRole.member,
-        },
-      });
-    }),
-  );
 
   console.info('Seed executado com sucesso.');
   console.info('Tenant slug: default');
@@ -142,5 +139,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await Promise.all([tenantPrisma.onModuleDestroy(), prisma.$disconnect()]);
   });

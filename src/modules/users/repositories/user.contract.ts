@@ -10,7 +10,7 @@ export interface FindAllUsersParams extends PaginationParams {
 
 export abstract class UserContract {
   abstract create(user: CreateUser): Promise<User>;
-  abstract findById(id: string): Promise<User | null>;
+  abstract findById(tenantId: string, id: string): Promise<User | null>;
   abstract findByEmail(email: string): Promise<User | null>;
   abstract findAll(params: FindAllUsersParams): Promise<PaginatedResult<User>>;
   abstract update(

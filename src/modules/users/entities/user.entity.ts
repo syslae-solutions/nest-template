@@ -10,6 +10,7 @@ export interface User {
   tenantId: string;
   name: string;
   email: string;
+  avatarUrl: string | null;
   phone: string;
   password: string;
   role: UserRole;
@@ -20,6 +21,7 @@ export interface User {
 export type PublicUser = Omit<User, 'password'>;
 
 export interface CreateUser {
+  avatarUrl?: string | null;
   tenantId: string;
   name: string;
   email: string;
@@ -29,6 +31,7 @@ export interface CreateUser {
 }
 
 export interface UpdateUser {
+  avatarUrl?: string | null;
   name?: string;
   email?: string;
   phone?: string;

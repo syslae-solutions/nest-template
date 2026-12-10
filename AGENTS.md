@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Este repositório é um template de API NestJS para projetos com Prisma, PostgreSQL, autenticação JWT e multi-tenancy em `single database`.
+Este repositório é um template de API NestJS para projetos com Prisma, PostgreSQL, autenticação JWT e um schema PostgreSQL por tenant no mesmo banco.
 
 Ao trabalhar neste projeto, preserve a arquitetura existente. Novas funcionalidades devem seguir o mesmo desenho dos módulos `users`, `tenants`, `auth` e `cryptography`, evitando atalhos que acoplem HTTP, regra de negócio e persistência.
 
@@ -65,6 +65,9 @@ Prisma:
 pnpm prisma:generate
 pnpm prisma:migrate --name <migration-name>
 pnpm prisma:deploy
+pnpm prisma:tenant:migration:create <nome>
+pnpm prisma:tenant:migrate
+pnpm db:migrate
 pnpm prisma:studio
 pnpm prisma:seed
 pnpm prisma:reset
@@ -78,13 +81,13 @@ pnpm test
 pnpm build
 ```
 
-Se `prisma/schema.prisma` tiver sido alterado, execute também:
+Se um schema Prisma tiver sido alterado, execute também:
 
 ```bash
 pnpm prisma:generate
 ```
 
-e crie a migration correspondente quando a alteração modificar o banco.
+e atualize o SQL da migration `init` do schema correspondente quando a alteração modificar o banco.
 
 ## Estrutura do projeto
 
@@ -115,8 +118,8 @@ src/
 
 prisma/
 ├── generated/
-├── migrations/
-├── schema.prisma
+├── public/
+├── tenant/
 └── seeds/
 ```
 
@@ -126,7 +129,8 @@ Responsabilidades:
 - `src/common`: código compartilhado entre domínios.
 - `src/infrastructure`: integrações e infraestrutura transversal.
 - `src/modules`: regras e casos de uso organizados por domínio.
-- `prisma/schema.prisma`: modelo persistido.
+- `prisma/public/schema.prisma`: cadastro global de tenants e localizador de usuários.
+- `prisma/tenant/schema.prisma`: modelos isolados por schema de tenant.
 - `prisma/generated`: Prisma Client gerado automaticamente.
 - `prisma/seeds`: scripts de seed.
 
@@ -303,18 +307,19 @@ export type ResourceStatus =
 
 ## Multi-tenancy
 
-O projeto usa `single database` com `tenantId` para isolamento dos dados.
+O projeto mantém o cadastro de tenants e o localizador de login em `public`. Cada schema de tenant guarda o registro completo do usuário e os demais modelos locais.
 
 Esta é uma regra crítica do projeto.
 
 ### Regras obrigatórias
 
-- recursos pertencentes a uma organização devem possuir `tenantId`;
+- repositórios de modelos locais devem resolver o client com `TenantPrismaService.forTenant(tenantId)`;
+- o slug determina o nome do schema e deve permanecer imutável;
 - o `tenantId` autenticado deve vir do token JWT;
 - não confie em `tenantId` enviado pelo body, query string ou params para definir o tenant atual;
-- listagens devem filtrar pelo `tenantId`;
-- update e delete devem ser explicitamente escopados pelo `tenantId`;
-- buscas por ID devem verificar que o registro pertence ao tenant autenticado;
+- alterações de usuário que afetem o localizador devem atualizar os dois schemas na mesma transação;
+- operações sobre registros compartilhados em `public` devem preservar o filtro por `tenantId`;
+- operações sobre registros locais devem usar o client do schema do tenant autenticado;
 - um usuário de um tenant nunca pode acessar dados de outro tenant;
 - ao criar novos relacionamentos multi-tenant, considere índices e constraints adequadas no Prisma.
 
@@ -444,16 +449,16 @@ O Prisma usa PostgreSQL com `@prisma/adapter-pg`.
 
 Regras:
 
-- altere modelos apenas em `prisma/schema.prisma`;
+- altere modelos no schema Prisma da camada correspondente, `public` ou `tenant`;
 - não edite `prisma/generated`;
 - gere novamente o client depois de alterar o schema;
-- use migrations para mudanças persistentes de banco;
+- mantenha somente uma migration `init` em `prisma/public/migrations` e outra em `prisma/tenant/migrations`. Incorpore mudanças de schema ao SQL inicial deste template e atualize o snapshot de tenant quando necessário;
 - mantenha nomes e relações coerentes com os domínios;
 - adicione índices para campos usados frequentemente em filtros;
 - relações multi-tenant devem preservar isolamento por tenant;
 - evite queries Prisma diretamente em controllers e services.
 
-O `PrismaService` deve continuar sendo a principal porta de acesso ao banco dentro da aplicação Nest.
+Use `PrismaService` para dados globais e `TenantPrismaService` para dados locais. Use `pnpm db:migrate` em um banco vazio para validar as migrations iniciais. Os comandos que criam migrations incrementais ficam disponíveis para os projetos derivados.
 
 O arquivo `src/lib/prisma.ts` existe para cenários fora do container Nest, como seeds.
 
@@ -532,8 +537,8 @@ Não faça alterações de formatação não relacionadas à tarefa em muitos ar
 
 Para um novo domínio multi-tenant, normalmente:
 
-1. adicione ou altere o model em `prisma/schema.prisma`;
-2. gere a migration;
+1. adicione ou altere o model em `prisma/tenant/schema.prisma`;
+2. atualize a migration `init` e o snapshot do tenant;
 3. gere novamente o Prisma Client;
 4. crie `entities/`;
 5. crie `dtos/`;
@@ -608,7 +613,7 @@ Verifique:
 - [ ] DTOs possuem validação adequada.
 - [ ] Exceções seguem o padrão compartilhado.
 - [ ] `prisma/generated` não foi alterado manualmente.
-- [ ] Alterações no schema possuem Prisma Client atualizado e migration quando necessário.
+- [ ] O Prisma Client, a migration `init` correspondente e o snapshot de tenant refletem o schema atual.
 - [ ] Testes relevantes foram adicionados/atualizados.
 - [ ] `pnpm lint` passa.
 - [ ] `pnpm test` passa.

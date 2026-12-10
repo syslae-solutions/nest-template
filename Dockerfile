@@ -15,7 +15,7 @@ ENV CI=true
 RUN corepack enable \
   && corepack prepare pnpm@latest --activate \
   && pnpm install --frozen-lockfile \
-  && npx prisma generate \
+  && pnpm prisma:generate \
   && pnpm build
 
 CMD ["node", "dist/src/main"]

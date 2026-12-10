@@ -5,6 +5,7 @@ import { PrismaModule } from './infrastructure/database/prisma/prisma.module';
 import { envSchema } from './infrastructure/env/env';
 import { AuthModule } from './modules/auth/auth.module';
 import { CryptographyModule } from './modules/cryptography/cryptography.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TenantModule } from './modules/tenants/tenant.module';
 import { UserModule } from './modules/users/user.module';
 
@@ -21,6 +22,7 @@ import { UserModule } from './modules/users/user.module';
     TenantModule,
     AuthModule,
     UserModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}
