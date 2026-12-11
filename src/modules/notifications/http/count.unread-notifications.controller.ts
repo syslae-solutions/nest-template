@@ -3,7 +3,7 @@ import type { UserPayload } from '@/modules/auth/infrastructure/jwt/jwt.strategy
 import { Controller, Get } from '@nestjs/common';
 import { CountUnreadNotificationsService } from '../services/count.unread-notifications.service';
 
-@Controller('mobile/notifications/unread-count')
+@Controller('notifications/unread-count')
 export class CountUnreadNotificationsController {
   constructor(private readonly service: CountUnreadNotificationsService) {}
 

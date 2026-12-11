@@ -285,12 +285,12 @@ O histórico fica no schema do tenant e cada consulta é limitada ao usuário do
 
 | Método e rota | Uso |
 | --- | --- |
-| `GET /api/mobile/notifications` | Histórico paginado com `page`, `perPage` e `since` (data inicial inclusiva em ISO 8601) |
-| `GET /api/mobile/notifications/unread-count` | Retorna `data.count` para todas as notificações não lidas da conta |
-| `PATCH /api/mobile/notifications/read-all` | Marca todas as notificações não lidas da conta, incluindo as de períodos fora do filtro. Retorna a quantidade alterada em `data.count` |
-| `PATCH /api/mobile/notifications/:id/read` | Marca a notificação da conta como lida. É seguro repetir a chamada |
-| `PUT /api/mobile/push-notifications/devices` | Registra ou transfere um token Expo. Corpo JSON `{ "token": "ExpoPushToken[...]" }` |
-| `DELETE /api/mobile/push-notifications/devices` | Remove o token da conta atual. Usa o mesmo corpo JSON |
+| `GET /api/notifications` | Histórico paginado com `page`, `perPage` e `since` (data inicial inclusiva em ISO 8601) |
+| `GET /api/notifications/unread-count` | Retorna `data.count` para todas as notificações não lidas da conta |
+| `PATCH /api/notifications/read-all` | Marca todas as notificações não lidas da conta, incluindo as de períodos fora do filtro. Retorna a quantidade alterada em `data.count` |
+| `PATCH /api/notifications/:id/read` | Marca a notificação da conta como lida. É seguro repetir a chamada |
+| `PUT /api/push-notifications/devices` | Registra ou transfere um token Expo. Corpo JSON `{ "token": "ExpoPushToken[...]" }` |
+| `DELETE /api/push-notifications/devices` | Remove o token da conta atual. Usa o mesmo corpo JSON |
 
 Importe `NotificationsModule` no módulo que produz o evento e injete `SendPushNotificationService`. Chame `execute({ tenantId, userIds, eventKey, title, body })` com os destinatários autorizados pelo caso de uso e uma chave estável do evento. O histórico também é gravado para usuários sem dispositivo registrado. Repetir o evento preserva um item por destinatário no histórico. Uma nova tentativa de envio pode gerar outro push.
 

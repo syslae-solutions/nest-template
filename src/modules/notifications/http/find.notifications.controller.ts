@@ -4,7 +4,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { FindNotificationsDto } from '../dtos/find.notifications.dto';
 import { FindNotificationsService } from '../services/find.notifications.service';
 
-@Controller('mobile/notifications')
+@Controller('notifications')
 export class FindNotificationsController {
   constructor(private readonly service: FindNotificationsService) {}
 

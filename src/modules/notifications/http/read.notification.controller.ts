@@ -3,7 +3,7 @@ import type { UserPayload } from '@/modules/auth/infrastructure/jwt/jwt.strategy
 import { Controller, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
 import { ReadNotificationService } from '../services/read.notification.service';
 
-@Controller('mobile/notifications/:id/read')
+@Controller('notifications/:id/read')
 export class ReadNotificationController {
   constructor(private readonly service: ReadNotificationService) {}
 

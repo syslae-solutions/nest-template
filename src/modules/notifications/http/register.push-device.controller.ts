@@ -4,7 +4,7 @@ import { Body, Controller, Put } from '@nestjs/common';
 import { PushDeviceDto } from '../dtos/push-device.dto';
 import { RegisterPushDeviceService } from '../services/register.push-device.service';
 
-@Controller('mobile/push-notifications/devices')
+@Controller('push-notifications/devices')
 export class RegisterPushDeviceController {
   constructor(private readonly service: RegisterPushDeviceService) {}
 
